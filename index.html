@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Генератор паролей | Push уведомления в шторку</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#667eea">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PassGen">
+    <meta name="description" content="Безопасный генератор случайных паролей с уведомлениями в шторку">
+    
+    <!-- Генерация иконок на лету -->
+    <script>
+        (function generateIcons() {
+            const sizes = [72, 96, 128, 144, 152, 192, 384, 512];
+            sizes.forEach(size => {
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                
+                // Градиентный фон
+                const gradient = ctx.createLinearGradient(0, 0, size, size);
+                gradient.addColorStop(0, '#667eea');
+                gradient.addColorStop(1, '#764ba2');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, size, size);
+                
+                // Рисуем замок
+                ctx.fillStyle = 'white';
+                ctx.font = `${size * 0.5}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🔐', size/2, size/2);
+                
+                // Сохраняем как ссылку для apple touch icon
+                const link = document.createElement('link');
+                link.rel = 'apple-touch-icon';
+                link.sizes = `${size}x${size}`;
+                link.href = canvas.toDataURL();
+                document.head.appendChild(link);
+            });
+        })();
+    </script>
+    
+    <style>
+        @keyframes slideUp {
+            from {
+                transform: translateY(100px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideDown {
+            from {
+                transform: translateY(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateY(100px);
+                opacity: 0;
+            }
+        }
+        
+        .history-item {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .history-item:active {
+            background: #e8eaf6;
+            transform: scale(0.98);
+        }
+        
+        .toast-notification {
+            position: fixed;
+            bottom: 80px;
+            left: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 60px;
+            text-align: center;
+            z-index: 9999;
+            font-weight: 500;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            animation: slideUp 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="status-bar"></div>
+        
+        <div class="header">
+            <div class="icon">🔐</div>
+            <h1>Генератор паролей</h1>
+            <p class="subtitle">Случайные пароли с уведомлениями в шторку</p>
+        </div>
+        
+        <div class="main-content">
+            <!-- Блок пароля -->
+            <div class="password-section">
+                <div class="password-wrapper">
+                    <input type="text" id="password" readonly placeholder="Нажмите ✨">
+                    <button id="copyBtn" class="copy-btn" title="Копировать">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                    </button>
+                </div>
+                <div id="strengthIndicator" class="strength-indicator"></div>
+            </div>
+            
+            <!-- Настройки -->
+            <div class="settings-section">
+                <div class="length-control">
+                    <div class="length-header">
+                        <label>Длина пароля</label>
+                        <span id="lengthValue" class="length-value">12</span>
+                    </div>
+                    <input type="range" id="length" min="6" max="32" value="12" class="slider">
+                </div>
+                
+                <div class="options-grid">
+                    <button class="option-btn active" data-option="uppercase">A-Z</button>
+                    <button class="option-btn active" data-option="lowercase">a-z</button>
+                    <button class="option-btn active" data-option="numbers">0-9</button>
+                    <button class="option-btn active" data-option="symbols">!@#$</button>
+                </div>
+            </div>
+            
+            <!-- Главная кнопка генерации -->
+            <button id="generateBtn" class="generate-main-btn">
+                <span class="btn-icon">✨</span>
+                <span>Сгенерировать пароль</span>
+            </button>
+            
+            <!-- Кнопка установки приложения (появляется автоматически) -->
+            <div id="installContainer" style="display: none; margin-bottom: 20px;">
+                <button id="installButton" class="generate-main-btn" style="background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);">
+                    📲 Установить приложение
+                </button>
+            </div>
+            
+            <!-- Блок уведомлений -->
+            <div class="notification-card">
+                <div class="notification-header">
+                    <span class="bell-icon">🔔</span>
+                    <span>Push-уведомления в шторку</span>
+                </div>
+                <div id="notificationStatus" class="notification-status-text">
+                    ⏳ Настройка...
+                </div>
+                <button id="enableNotificationsBtn" class="enable-notify-btn">
+                    🔔 Включить уведомления
+                </button>
+            </div>
+            
+            <!-- Инструкция по установке -->
+            <div class="install-instructions" style="background: #e8eaf6; border-radius: 16px; padding: 12px; margin-bottom: 16px; font-size: 12px;">
+                <details>
+                    <summary style="font-weight: 600; cursor: pointer; color: #667eea;">📱 Как установить приложение?</summary>
+                    <div style="margin-top: 8px; padding-left: 16px;">
+                        <p><strong>📱 Android (Chrome):</strong> ⋮ → Установить приложение</p>
+                        <p><strong>🍎 iPhone (Safari):</strong> Поделиться → На экран домой</p>
+                        <p><strong>💻 Windows/Mac (Chrome):</strong> Нажмите ➕ в адресной строке</p>
+                        <p><strong>🌐 Edge:</strong> ⋯ → Приложения → Установить этот сайт</p>
+                    </div>
+                </details>
+            </div>
+            
+            <!-- История паролей -->
+            <div class="history-section">
+                <div class="history-header">
+                    <h3>📜 История паролей</h3>
+                    <button id="clearHistoryBtn" class="clear-btn" title="Очистить историю">🗑️</button>
+                </div>
+                <div id="historyList" class="history-list">
+                    <div class="empty-history">Нет сгенерированных паролей</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Нижний блок -->
+        <div class="footer">
+            <p class="credit">🔒 Безопасная генерация • Уведомления приходят в шторку</p>
+            <p class="credit" style="font-size: 10px; margin-top: 5px;">Версия 3.0 • Работает офлайн</p>
+        </div>
+    </div>
+    
+    <script src="script.js"></script>
+    
+    <script>
+        // PWA установка - отслеживаем событие beforeinstallprompt
+        let deferredPrompt;
+        
+        window.addEventListener('beforeinstallprompt', (e) => {
+            console.log('beforeinstallprompt событие получено!');
+            e.preventDefault();
+            deferredPrompt = e;
+            
+            // Показываем кнопку установки
+            const installContainer = document.getElementById('installContainer');
+            if (installContainer) {
+                installContainer.style.display = 'block';
+            }
+            
+            // Обработчик для кнопки установки
+            const installButton = document.getElementById('installButton');
+            if (installButton) {
+                installButton.addEventListener('click', async () => {
+                    if (deferredPrompt) {
+                        deferredPrompt.prompt();
+                        const { outcome } = await deferredPrompt.userChoice;
+                        console.log(`Результат установки: ${outcome}`);
+                        deferredPrompt = null;
+                        installContainer.style.display = 'none';
+                    }
+                });
+            }
+        });
+        
+        // Если приложение уже установлено
+        window.addEventListener('appinstalled', () => {
+            console.log('PWA приложение было установлено');
+            const installContainer = document.getElementById('installContainer');
+            if (installContainer) {
+                installContainer.style.display = 'none';
+            }
+        });
+        
+        // Получение сообщений от Service Worker для копирования пароля
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', (event) => {
+                if (event.data && event.data.type === 'COPY_PASSWORD') {
+                    // Копируем пароль из уведомления
+                    navigator.clipboard.writeText(event.data.password).then(() => {
+                        // Показываем уведомление на сайте
+                        const toast = document.createElement('div');
+                        toast.textContent = '✅ Пароль скопирован из уведомления!';
+                        toast.className = 'toast-notification';
+                        toast.style.background = '#27ae60';
+                        toast.style.color = 'white';
+                        document.body.appendChild(toast);
+                        setTimeout(() => {
+                            toast.style.animation = 'slideDown 0.3s ease';
+                            setTimeout(() => toast.remove(), 300);
+                        }, 2000);
+                        
+                        // Обновляем поле с паролем если оно пустое
+                        const passwordInput = document.getElementById('password');
+                        if (passwordInput && !passwordInput.value) {
+                            passwordInput.value = event.data.password;
+                        }
+                    }).catch(err => {
+                        console.error('Ошибка копирования:', err);
+                    });
+                }
+            });
+        }
+        
+        // Проверка поддержки Service Worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then(registration => {
+                        console.log('ServiceWorker зарегистрирован: ', registration);
+                    })
+                    .catch(error => {
+                        console.log('ServiceWorker регистрация не удалась: ', error);
+                    });
+            });
+        }
+        
+        // Проверка на iOS и добавление инструкции
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        if (isIOS) {
+            const instructions = document.querySelector('.install-instructions');
+            if (instructions) {
+                const iosNote = document.createElement('p');
+                iosNote.style.marginTop = '8px';
+                iosNote.style.color = '#e67e22';
+                iosNote.style.fontWeight = 'bold';
+                iosNote.innerHTML = '🍎 iOS: Нажмите "Поделиться" → "На экран домой" для установки';
+                instructions.querySelector('div').appendChild(iosNote);
+            }
+        }
+        
+        // Проверка поддержки уведомлений
+        if ('Notification' in window) {
+            console.log('Уведомления поддерживаются');
+            if (Notification.permission === 'granted') {
+                console.log('Уведомления уже разрешены');
+            }
+        } else {
+            console.log('Уведомления не поддерживаются');
+        }
+    </script>
+</body>
+</html>
